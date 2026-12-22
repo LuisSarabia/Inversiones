@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TradeLots Pro — Control por Lotes</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono para números tabulares de trading -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            terminal: {
+              bg: '#09090b',
+              surface: '#0f1115',
+              card: '#13161c',
+              border: '#1e222d',
+              hover: '#1a1e28',
+            },
+            trade: {
+              green: '#00c805',
+              greenSoft: '#10b981',
+              red: '#ff5000',
+              redSoft: '#ef4444',
+              amber: '#f59e0b',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Estilos base de terminal fintech oscura */
+    * { -webkit-tap-highlight-color: transparent; }
+    body {
+      background-color: #09090b;
+      color: #f4f4f5;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    .tabular { font-variant-numeric: tabular-nums; font-family: 'JetBrains Mono', monospace; }
+
+    /* Efecto glassmorphism sutil */
+    .glass-card {
+      background: rgba(19, 22, 28, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid #1e222d;
+    }
+    .glass-nav {
+      background: rgba(9, 9, 11, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid #1e222d;
+    }
+
+    /* Brillos semánticos sutiles */
+    .glow-green { box-shadow: 0 0 28px -8px rgba(0, 200, 5, 0.35); }
+    .glow-red { box-shadow: 0 0 28px -8px rgba(255, 80, 0, 0.35); }
+    .text-glow-green { text-shadow: 0 0 18px rgba(0, 200, 5, 0.45); }
+    .text-glow-red { text-shadow: 0 0 18px rgba(255, 80, 0, 0.45); }
+
+    /* Ocultar scrollbar en tiras horizontales */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Animación suave para el pulso de mercado en vivo */
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.55; }
+    }
+    .live-dot { animation: pulseDot 1.8s infinite ease-in-out; }
+
+    /* Modal animado */
+    @keyframes slideUp {
+      from { transform: translateY(24px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-slide-up { animation: slideUp 0.22s ease-out forwards; }
+
+    /* Input range estilizado para simulación de precios */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-24 sm:pb-28 selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- Contenedor principal centrado (móvil primero, elegante en escritorio) -->
+  <div class="max-w-3xl mx-auto px-4 pt-4 sm:pt-6">
+
+    <!-- Top Bar: Marca + Estado del mercado (Abierto / After-Hours) -->
+    <header class="flex items-center justify-between gap-3 mb-5">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-950/60">
+          <!-- Icono SVG estilo terminal -->
+          <svg class="w-5 h-5 text-black" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+            <polyline points="16 7 22 7 22 13"></polyline>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white leading-none">
+            TradeLots <span class="text-emerald-400">Pro</span>
+          </h1>
+          <p id="syncSubtitle" class="text-[11px] text-zinc-500 font-medium mt-0.5">Yahoo Finance • Pre/Post</p>
+        </div>
+      </div>
+
+      <!-- Selector visual de sesión de mercado + botón refresh -->
+      <div class="flex items-center gap-2">
+        <button id="refreshLiveBtn" onclick="syncAllYahooPrices(true)" title="Actualizar ahora" class="w-8 h-8 rounded-full glass-card hover:bg-terminal-hover flex items-center justify-center text-zinc-300 border border-zinc-800/80 active:scale-95 transition">
+          <svg id="refreshIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+            <path d="M16 16h5v5"/>
+          </svg>
+        </button>
+        <button id="marketStatusBtn" onclick="toggleMarketMode()" class="flex items-center gap-2 px-3 py-1.5 rounded-full glass-card hover:bg-terminal-hover transition text-xs font-semibold border border-zinc-800/80 active:scale-95">
+          <span id="marketDot" class="w-2 h-2 rounded-full bg-amber-400 live-dot"></span>
+          <span id="marketLabel" class="text-amber-300">After-Hours</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Toast de notificaciones (reemplaza alert()) -->
+    <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl glass-card border-emerald-500/40 text-sm font-medium text-white shadow-2xl flex items-center gap-2">
+      <span id="toastDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      <span id="toastMsg">Guardado</span>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- VISTA 1: RESUMEN (PORTAFOLIO + ACTIVOS + SPARKLINES)       -->
+    <!-- ========================================================= -->
+    <main id="view-resumen" class="space-y-5">
+
+      <!-- Tarjeta Principal: Resumen Global del Portafolio -->
+      <section id="heroCard" class="glass-card rounded-2xl p-5 relative overflow-hidden">
+        <!-- Gradiente de fondo sutil -->
+        <div id="heroGlow" class="pointer-events-none absolute -top-20 -right-20 w-56 h-56 rounded-full bg-emerald-500/10 blur-3xl"></div>
+
+        <div class="flex items-start justify-between gap-3 relative z-10">
+          <div>
+            <p class="text-xs font-medium text-zinc-400 uppercase tracking-wider">Valor Total del Portafolio</p>
+            <div id="totalValue" class="text-3xl sm:text-4xl font-extrabold text-white tabular tracking-tight mt-1">
+              $0.00
+            </div>
+            <div class="flex flex-wrap items-center gap-2 mt-2">
+              <span id="totalPnlBadge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs sm:text-sm font-bold tabular bg-emerald-500/15 text-emerald-400 border border-emerald-500/20">
+                +$0.00 (0.00%)
+              </span>
+              <span class="text-xs text-zinc-500">Retorno total por lotes</span>
+            </div>
+          </div>
+
+          <button onclick="openNewLotModal()" class="hidden sm:inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-sm transition active:scale-95 shadow-lg shadow-emerald-900/40">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Nuevo Lote
+          </button>
+        </div>
+
+        <!-- Mini métricas secundarias -->
+        <div class="grid grid-cols-3 gap-2.5 mt-5 pt-4 border-t border-zinc-800/80 relative z-10">
+          <div>
+            <p class="text-[11px] text-zinc-500">Invertido</p>
+            <p id="totalCost" class="text-xs sm:text-sm font-semibold text-zinc-200 tabular mt-0.5">$0.00</p>
+          </div>
+          <div>
+            <p class="text-[11px] text-zinc-500">Lotes Activos</p>
+            <p id="totalLotsCount" class="text-xs sm:text-sm font-semibold text-zinc-200 tabular mt-0.5">0</p>
+          </div>
+          <div>
+            <p class="text-[11px] text-zinc-500">Activos</p>
+            <p id="totalAssetsCount" class="text-xs sm:text-sm font-semibold text-zinc-200 tabular mt-0.5">0</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Sección: Mis Activos (con logos, sparkline y expansión lote por lote) -->
+      <section>
+        <div class="flex items-center justify-between mb-3 px-0.5">
+          <h2 class="text-sm font-bold text-zinc-200 tracking-wide">Mis Activos</h2>
+          <span class="text-[11px] text-zinc-500">Toca un activo para ver sus lotes</span>
+        </div>
+        <div id="assetsContainer" class="space-y-3">
+          <!-- Renderizado dinámico JS -->
+        </div>
+      </section>
+
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- VISTA 2: LOTES (LISTADO DIRECTO LOTE POR LOTE)             -->
+    <!-- ========================================================= -->
+    <main id="view-lotes" class="hidden space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-bold text-white">Todos los Lotes</h2>
+          <p class="text-xs text-zinc-400">Rendimiento exacto de cada compra individual</p>
+        </div>
+        <!-- Filtro por ticker -->
+        <select id="lotFilterSelect" onchange="renderAll()" class="bg-terminal-card border border-terminal-border text-zinc-200 text-xs font-semibold rounded-xl px-3 py-2 outline-none focus:border-emerald-500">
+          <option value="ALL">Todos</option>
+        </select>
+      </div>
+
+      <div id="allLotsContainer" class="space-y-2.5">
+        <!-- Renderizado dinámico JS -->
+      </div>
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- VISTA 3: PRECIOS EN VIVO / AFTER-HOURS & ALERTAS           -->
+    <!-- ========================================================= -->
+    <main id="view-precios" class="hidden space-y-5">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-white">Precios en Vivo / After-Hours</h2>
+          <p class="text-xs text-zinc-400 mt-0.5">Se actualizan automáticamente desde Yahoo Finance (<code class="text-emerald-400">includePrePost=true</code>) o puedes ajustarlos manualmente.</p>
+        </div>
+      </div>
+
+      <!-- Panel de estado de sincronización en tiempo real -->
+      <div class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="liveSyncDot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+            <span class="text-xs font-bold text-white">Sincronización automática (Yahoo)</span>
+          </div>
+          <p id="liveSyncStatus" class="text-[11px] text-zinc-400 mt-1">Conectando...</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="toggleAutoSync()" id="autoSyncToggleBtn" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/25 text-xs font-bold transition">
+            Auto: ON (8s)
+          </button>
+          <button onclick="syncAllYahooPrices(true)" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition">
+            Refrescar
+          </button>
+        </div>
+      </div>
+
+      <div id="livePricesContainer" class="space-y-3">
+        <!-- Renderizado dinámico JS -->
+      </div>
+
+      <!-- Tarjeta informativa de conexión -->
+      <div class="glass-card rounded-2xl p-4 border border-dashed border-zinc-700/80">
+        <div class="flex items-start gap-3">
+          <div class="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-500/25 flex items-center justify-center shrink-0">
+            <svg class="w-4 h-4 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-sm font-bold text-white">Horario Extendido y Persistencia</h3>
+            <p class="text-xs text-zinc-400 mt-1 leading-relaxed">
+              Tus lotes se guardan en este teléfono (<code class="text-emerald-400">localStorage</code>). Los precios se consultan usando el mismo endpoint de Yahoo Finance que tu script de PC mediante doble proxy CORS gratuito de respaldo.
+            </p>
+            <button onclick="resetDemoData()" class="mt-3 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200 transition">
+              Restaurar datos de ejemplo
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+  </div>
+
+  <!-- Botón Flotante (FAB) en móvil para "+ Nuevo Lote" -->
+  <button onclick="openNewLotModal()" aria-label="Nuevo Lote" class="sm:hidden fixed right-4 bottom-20 z-30 flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-sm shadow-xl shadow-emerald-950/80 active:scale-95 transition">
+    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    Nuevo Lote
+  </button>
+
+  <!-- Navegación Inferior estilo App Nativa Móvil -->
+  <nav class="glass-nav fixed bottom-0 left-0 right-0 z-40">
+    <div class="max-w-3xl mx-auto grid grid-cols-3 h-16">
+      <button onclick="switchTab('resumen')" id="nav-resumen" class="flex flex-col items-center justify-center gap-1 text-emerald-400 transition">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+          <polyline points="9 22 9 12 15 12 15 22"></polyline>
+        </svg>
+        <span class="text-[11px] font-semibold">Resumen</span>
+      </button>
+      <button onclick="switchTab('lotes')" id="nav-lotes" class="flex flex-col items-center justify-center gap-1 text-zinc-500 hover:text-zinc-300 transition">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="8" y1="6" x2="21" y2="6"></line>
+          <line x1="8" y1="12" x2="21" y2="12"></line>
+          <line x1="8" y1="18" x2="21" y2="18"></line>
+          <line x1="3" y1="6" x2="3.01" y2="6"></line>
+          <line x1="3" y1="12" x2="3.01" y2="12"></line>
+          <line x1="3" y1="18" x2="3.01" y2="18"></line>
+        </svg>
+        <span class="text-[11px] font-semibold">Lotes</span>
+      </button>
+      <button onclick="switchTab('precios')" id="nav-precios" class="flex flex-col items-center justify-center gap-1 text-zinc-500 hover:text-zinc-300 transition">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+        </svg>
+        <span class="text-[11px] font-semibold">Precios</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Modal Limpio para Agregar Nuevo Lote -->
+  <div id="newLotModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4">
+    <div class="glass-card w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl p-5 border border-zinc-700/80 animate-slide-up">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h3 class="text-base font-bold text-white">Agregar Nuevo Lote</h3>
+          <p class="text-xs text-zinc-400">Registra una compra individual para seguir su P&L exacto</p>
+        </div>
+        <button onclick="closeNewLotModal()" class="w-8 h-8 rounded-full bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center text-zinc-300">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <!-- Chips rápidos de tickers populares -->
+      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar mb-4 pb-1">
+        <span class="text-[11px] text-zinc-500 shrink-0">Rápido:</span>
+        <button type="button" onclick="quickTicker('NVDA')" class="px-2.5 py-1 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-xs font-bold text-emerald-400 shrink-0">NVDA</button>
+        <button type="button" onclick="quickTicker('ANT')" class="px-2.5 py-1 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-xs font-bold text-amber-400 shrink-0">ANT</button>
+        <button type="button" onclick="quickTicker('AAPL')" class="px-2.5 py-1 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-xs font-bold text-zinc-200 shrink-0">AAPL</button>
+        <button type="button" onclick="quickTicker('TSLA')" class="px-2.5 py-1 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-xs font-bold text-red-400 shrink-0">TSLA</button>
+        <button type="button" onclick="quickTicker('MSFT')" class="px-2.5 py-1 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-xs font-bold text-sky-400 shrink-0">MSFT</button>
+      </div>
+
+      <form onsubmit="handleAddLot(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-medium text-zinc-400 mb-1">Ticker / Acción</label>
+          <input id="inputTicker" type="text" required placeholder="Ej. NVDA, ANT, AAPL" class="w-full bg-terminal-bg border border-terminal-border focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm font-bold text-white uppercase outline-none" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-zinc-400 mb-1">Precio de Compra ($)</label>
+            <input id="inputBuyPrice" type="number" step="0.01" min="0.01" required placeholder="0.00" class="w-full bg-terminal-bg border border-terminal-border focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm tabular text-white outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-zinc-400 mb-1">Cantidad (Acciones)</label>
+            <input id="inputQty" type="number" step="0.0001" min="0.0001" required placeholder="1.5" class="w-full bg-terminal-bg border border-terminal-border focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm tabular text-white outline-none" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-zinc-400 mb-1">Fecha de Compra</label>
+          <input id="inputDate" type="date" required class="w-full bg-terminal-bg border border-terminal-border focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-sm transition active:scale-[0.98] shadow-lg shadow-emerald-950/60 mt-2">
+          Guardar Lote
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+     * 1. CONFIGURACIÓN DE MARCAS, LOGOS SVG Y DATOS DE DEMOSTRACIÓN
+     * ===================================================================== */
+    const BRAND_MAP = {
+      NVDA: {
+        name: 'NVIDIA Corp.',
+        bg: 'linear-gradient(135deg, #16300c, #0a1705)',
+        border: '#76b900',
+        color: '#76b900',
+        svg: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#76b900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3" fill="#76b900" stroke="none"/></svg>`
+      },
+      ANT: {
+        name: 'Anthropic, PBC',
+        bg: 'linear-gradient(135deg, #3b2618, #1a110b)',
+        border: '#d97757',
+        color: '#d97757',
+        svg: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#d97757" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l6.5 18"/><path d="M12 3L5.5 21"/><path d="M8 15h8"/></svg>`
+      },
+      AAPL: {
+        name: 'Apple Inc.',
+        bg: 'linear-gradient(135deg, #27272a, #111113)',
+        border: '#a1a1aa',
+        color: '#f4f4f5',
+        svg: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="#f4f4f5"><path d="M16.5 12.6c0-2 1.6-3 1.7-3.1-1-1.4-2.5-1.6-3-1.6-1.3-.1-2.5.8-3.1.8-.6 0-1.6-.7-2.7-.7-1.4 0-2.6.8-3.3 2-1.4 2.5-.4 6.1 1 8.1.7 1 1.5 2.1 2.5 2 1 0 1.4-.6 2.6-.6 1.2 0 1.6.6 2.6.6 1.1 0 1.8-1 2.5-2 .8-1.1 1.1-2.2 1.1-2.3-.1 0-1.9-.7-1.9-3.2zM14.4 6.5c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 1.9-.5 2.5-1.2z"/></svg>`
+      },
+      TSLA: {
+        name: 'Tesla Inc.',
+        bg: 'linear-gradient(135deg, #3b0d11, #190507)',
+        border: '#e31937',
+        color: '#ff4d61',
+        svg: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#ff4d61" stroke-width="2.3" stroke-linecap="round"><path d="M4 7c5-2 11-2 16 0"/><path d="M12 7v13"/></svg>`
+      },
+      MSFT: {
+        name: 'Microsoft',
+        bg: 'linear-gradient(135deg, #0e2439, #07121d)',
+        border: '#38bdf8',
+        color: '#38bdf8',
+        svg: `<svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="8" height="8" rx="1" fill="#f25022"/><rect x="13" y="3" width="8" height="8" rx="1" fill="#7fba00"/><rect x="3" y="13" width="8" height="8" rx="1" fill="#00a4ef"/><rect x="13" y="13" width="8" height="8" rx="1" fill="#ffb900"/></svg>`
+      }
+    };
+
+    const DEFAULT_LOTS = [
+      { id: 101, ticker: 'NVDA', buyPrice: 121.40, qty: 4.5, date: '2026-08-14' },
+      { id: 102, ticker: 'NVDA', buyPrice: 148.20, qty: 3.0, date: '2026-11-02' },
+      { id: 201, ticker: 'ANT', buyPrice: 132.00, qty: 5.0, date: '2026-09-10' },
+      { id: 202, ticker: 'ANT', buyPrice: 150.00, qty: 2.5, date: '2026-12-01' }
+    ];
+
+    const DEFAULT_PRICES = {
+      NVDA: { current: 142.85, dayPct: 2.45, extPct: 0.62, spark: [131, 134, 132, 137, 136, 140, 139, 142.85] },
+      ANT: { current: 146.06, dayPct: -4.24, extPct: -1.64, spark: [155, 152, 150, 149, 148.5, 147, 146.06] },
+      AAPL: { current: 248.10, dayPct: 0.92, extPct: 0.14, spark: [242, 243, 245, 244, 246, 247, 248.10] },
+      TSLA: { current: 312.50, dayPct: -2.10, extPct: -0.45, spark: [322, 320, 318, 319, 315, 314, 312.50] },
+      MSFT: { current: 455.20, dayPct: 1.18, extPct: 0.22, spark: [446, 448, 449, 451, 452, 454, 455.20] }
+    };
+
+    /* =====================================================================
+     * 2. ESTADO Y PERSISTENCIA EN LOCALSTORAGE
+     * ===================================================================== */
+    let lots = JSON.parse(localStorage.getItem('tlp_lots') || 'null') || structuredClone(DEFAULT_LOTS);
+    let prices = JSON.parse(localStorage.getItem('tlp_prices') || 'null') || structuredClone(DEFAULT_PRICES);
+    let marketMode = localStorage.getItem('tlp_mode') || 'AFTER'; // 'OPEN' | 'AFTER'
+
+    // Migración automática si el usuario tenía ANTH guardado anteriormente en su teléfono
+    let migrated = false;
+    lots = lots.map(l => {
+      if (l.ticker === 'ANTH') {
+        migrated = true;
+        return { ...l, ticker: 'ANT' };
+      }
+      return l;
+    });
+    if (prices.ANTH && !prices.ANT) {
+      prices.ANT = prices.ANTH;
+      delete prices.ANTH;
+      migrated = true;
+    }
+    if (migrated) {
+      localStorage.setItem('tlp_lots', JSON.stringify(lots));
+      localStorage.setItem('tlp_prices', JSON.stringify(prices));
+    }
+
+    let expandedAssets = new Set(['NVDA', 'ANT']);
+    let autoSyncEnabled = true;
+    let syncTimer = null;
+    let isSyncing = false;
+    const SYNC_INTERVAL_MS = 8000;
+
+    function saveState() {
+      localStorage.setItem('tlp_lots', JSON.stringify(lots));
+      localStorage.setItem('tlp_prices', JSON.stringify(prices));
+      localStorage.setItem('tlp_mode', marketMode);
+    }
+
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById('toast');
+      const dot = document.getElementById('toastDot');
+      const text = document.getElementById('toastMsg');
+      text.textContent = msg;
+      dot.className = `w-2 h-2 rounded-full ${isError ? 'bg-red-400' : 'bg-emerald-400'}`;
+      toast.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 2400);
+    }
+
+    /* =====================================================================
+     * 3. CONSULTA EN TIEMPO REAL CON DOBLE PROXY CORS DE RESPALDO
+     * ===================================================================== */
+    async function fetchConRespaldoProxy(yahooUrl) {
+      const proxies = [
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(yahooUrl)}`,
+        `https://corsproxy.io/?url=${encodeURIComponent(yahooUrl)}`
+      ];
+
+      let lastErr = new Error('Sin conexión al proxy CORS');
+      for (const proxyUrl of proxies) {
+        try {
+          const res = await fetch(proxyUrl, { cache: 'no-store' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (data?.chart?.result?.[0]) return data;
+          throw new Error('Formato inesperado');
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      throw lastErr;
+    }
+
+    async function obtenerDatosYahoo(ticker) {
+      const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1m&range=1d&includePrePost=true&_=${Date.now()}`;
+      const data = await fetchConRespaldoProxy(yahooUrl);
+      const result = data.chart.result[0];
+
+      const meta = result.meta || {};
+      const closes = result.indicators?.quote?.[0]?.close || [];
+      const validCloses = closes.filter(c => typeof c === 'number' && !Number.isNaN(c));
+      const actual = validCloses.length ? validCloses[validCloses.length - 1] : meta.regularMarketPrice;
+      const regularPrice = typeof meta.regularMarketPrice === 'number' ? meta.regularMarketPrice : actual;
+      const prevClose = typeof meta.chartPreviousClose === 'number' && meta.chartPreviousClose > 0
+        ? meta.chartPreviousClose
+        : (typeof meta.previousClose === 'number' && meta.previousClose > 0 ? meta.previousClose : regularPrice);
+
+      const dayPct = prevClose > 0 ? ((regularPrice - prevClose) / prevClose) * 100 : 0;
+      const extPct = regularPrice > 0 ? ((actual - regularPrice) / regularPrice) * 100 : 0;
+
+      let spark = [];
+      if (validCloses.length >= 2) {
+        const step = Math.max(1, Math.floor(validCloses.length / 12));
+        for (let i = 0; i < validCloses.length; i += step) spark.push(validCloses[i]);
+        if (spark[spark.length - 1] !== actual) spark.push(actual);
+      }
+
+      return { actual, dayPct, extPct, spark };
+    }
+
+    async function syncAllYahooPrices(manual = false) {
+      if (isSyncing) return;
+      isSyncing = true;
+
+      const icon = document.getElementById('refreshIcon');
+      const liveDot = document.getElementById('liveSyncDot');
+      const liveStatus = document.getElementById('liveSyncStatus');
+      const subtitle = document.getElementById('syncSubtitle');
+      if (icon) icon.classList.add('animate-spin');
+
+      const tickers = [...new Set(lots.map(l => l.ticker.toUpperCase()))];
+      if (tickers.length === 0) {
+        if (icon) icon.classList.remove('animate-spin');
+        isSyncing = false;
+        return;
+      }
+
+      let okCount = 0;
+      let errCount = 0;
+
+      for (const ticker of tickers) {
+        try {
+          const info = await obtenerDatosYahoo(ticker);
+          const entry = ensurePriceEntry(ticker, info.actual);
+          entry.current = info.actual;
+          entry.dayPct = Number(info.dayPct.toFixed(2));
+          entry.extPct = Number(info.extPct.toFixed(2));
+          if (info.spark.length >= 2) entry.spark = info.spark;
+          else entry.spark = [...entry.spark.slice(-7), info.actual];
+          entry.lastLive = new Date().toLocaleTimeString();
+          okCount++;
+        } catch (err) {
+          errCount++;
+        }
+      }
+
+      saveState();
+      renderAll();
+
+      const nowStr = new Date().toLocaleTimeString();
+      if (okCount > 0 && errCount === 0) {
+        if (liveDot) liveDot.className = 'w-2.5 h-2.5 rounded-full bg-[#00c805] live-dot';
+        if (liveStatus) liveStatus.textContent = `Actualizado ${nowStr} (${okCount}/${tickers.length} activos OK)`;
+        if (subtitle) subtitle.textContent = `Yahoo Live • ${nowStr}`;
+        if (manual) showToast(`Precios actualizados (${okCount})`);
+      } else if (okCount > 0) {
+        if (liveDot) liveDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+        if (liveStatus) liveStatus.textContent = `Parcial ${nowStr} (${okCount} OK, ${errCount} sin respuesta en Yahoo)`;
+        if (subtitle) subtitle.textContent = `Parcial • ${nowStr}`;
+      } else {
+        if (liveDot) liveDot.className = 'w-2.5 h-2.5 rounded-full bg-[#ff5000]';
+        if (liveStatus) liveStatus.textContent = `Sin conexión al proxy CORS (${nowStr}). Abre desde GitHub Pages.`;
+        if (subtitle) subtitle.textContent = `Reintentando Yahoo...`;
+        if (manual) showToast('No se pudo conectar con Yahoo', true);
+      }
+
+      if (icon) icon.classList.remove('animate-spin');
+      isSyncing = false;
+    }
+
+    function startAutoSync() {
+      if (syncTimer) clearInterval(syncTimer);
+      if (autoSyncEnabled) {
+        syncTimer = setInterval(() => syncAllYahooPrices(false), SYNC_INTERVAL_MS);
+      }
+    }
+
+    function toggleAutoSync() {
+      autoSyncEnabled = !autoSyncEnabled;
+      const btn = document.getElementById('autoSyncToggleBtn');
+      if (autoSyncEnabled) {
+        btn.textContent = 'Auto: ON (8s)';
+        btn.className = 'px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/25 text-xs font-bold transition';
+        syncAllYahooPrices(false);
+        startAutoSync();
+      } else {
+        btn.textContent = 'Auto: OFF';
+        btn.className = 'px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-400 border border-zinc-700 text-xs font-bold transition';
+        if (syncTimer) clearInterval(syncTimer);
+      }
+    }
+
+    /* Generador de badge/logo para cualquier ticker */
+    function getAssetAvatar(ticker) {
+      const t = ticker.toUpperCase();
+      if (BRAND_MAP[t]) {
+        const b = BRAND_MAP[t];
+        return `
+          <div class="w-10 h-10 rounded-full flex items-center justify-center shrink-0 border" style="background:${b.bg}; border-color:${b.border}55;">
+            ${b.svg}
+          </div>`;
+      }
+      const hues = ['#10b981', '#38bdf8', '#a855f7', '#f59e0b', '#ec4899'];
+      const hash = t.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+      const col = hues[hash % hues.length];
+      return `
+        <div class="w-10 h-10 rounded-full flex items-center justify-center shrink-0 font-extrabold text-xs border" style="background:${col}1f; border-color:${col}66; color:${col};">
+          ${t.slice(0, 3)}
+        </div>`;
+    }
+
+    function getAssetName(ticker) {
+      return BRAND_MAP[ticker.toUpperCase()]?.name || `${ticker.toUpperCase()} Equity`;
+    }
+
+    /* Generador de mini gráfico Sparkline en SVG */
+    function renderSparklineSVG(data, isPositive) {
+      const w = 88, h = 34, pad = 3;
+      const pts = (data && data.length > 1) ? data : [10, 11, 10.5, 12];
+      const min = Math.min(...pts);
+      const max = Math.max(...pts);
+      const range = max - min || 1;
+      const stroke = isPositive ? '#00c805' : '#ff5000';
+      const coords = pts.map((v, i) => {
+        const x = pad + (i / (pts.length - 1)) * (w - pad * 2);
+        const y = h - pad - ((v - min) / range) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      const gradId = `sp_${isPositive ? 'g' : 'r'}_${Math.random().toString(36).slice(2, 7)}`;
+      const areaCoords = `${pad},${h} ${coords} ${w - pad},${h}`;
+      return `
+        <svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="overflow-visible shrink-0">
+          <defs>
+            <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${stroke}" stop-opacity="0.28"/>
+              <stop offset="100%" stop-color="${stroke}" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <polygon points="${areaCoords}" fill="url(#${gradId})" />
+          <polyline points="${coords}" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>`;
+    }
+
+    function ensurePriceEntry(ticker, fallbackPrice) {
+      if (!prices[ticker]) {
+        const p = Number(fallbackPrice) || 100;
+        prices[ticker] = {
+          current: p,
+          dayPct: 0.0,
+          extPct: 0.0,
+          spark: [p * 0.96, p * 0.98, p * 0.97, p * 0.99, p]
+        };
+      }
+      return prices[ticker];
+    }
+
+    function fmtMoney(val) {
+      return '$' + Number(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    /* =====================================================================
+     * 4. RENDERIZADO PRINCIPAL
+     * ===================================================================== */
+    function renderAll() {
+      renderMarketStatus();
+
+      const grouped = {};
+      let totalCost = 0;
+      let totalValue = 0;
+
+      lots.forEach(lot => {
+        const pInfo = ensurePriceEntry(lot.ticker, lot.buyPrice);
+        const cost = lot.buyPrice * lot.qty;
+        const val = pInfo.current * lot.qty;
+        totalCost += cost;
+        totalValue += val;
+        if (!grouped[lot.ticker]) grouped[lot.ticker] = [];
+        grouped[lot.ticker].push(lot);
+      });
+
+      const totalPnl = totalValue - totalCost;
+      const totalPct = totalCost > 0 ? (totalPnl / totalCost) * 100 : 0;
+      const isPos = totalPnl >= 0;
+      const sign = isPos ? '+' : '';
+
+      document.getElementById('totalValue').textContent = fmtMoney(totalValue);
+      document.getElementById('totalCost').textContent = fmtMoney(totalCost);
+      document.getElementById('totalLotsCount').textContent = lots.length;
+      document.getElementById('totalAssetsCount').textContent = Object.keys(grouped).length;
+
+      const badge = document.getElementById('totalPnlBadge');
+      badge.textContent = `${sign}${fmtMoney(totalPnl)} (${sign}${totalPct.toFixed(2)}%)`;
+      badge.className = `inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs sm:text-sm font-bold tabular border ${
+        isPos
+          ? 'bg-emerald-500/15 text-[#00c805] border-emerald-500/25'
+          : 'bg-orange-600/15 text-[#ff5000] border-orange-500/25'
+      }`;
+
+      const heroCard = document.getElementById('heroCard');
+      const heroGlow = document.getElementById('heroGlow');
+      heroCard.classList.remove('glow-green', 'glow-red');
+      heroCard.classList.add(isPos ? 'glow-green' : 'glow-red');
+      heroGlow.className = `pointer-events-none absolute -top-20 -right-20 w-56 h-56 rounded-full blur-3xl ${
+        isPos ? 'bg-emerald-500/12' : 'bg-orange-600/12'
+      }`;
+
+      renderAssetsView(grouped);
+      renderAllLotsView(grouped);
+      renderLivePricesView(grouped);
+    }
+
+    function renderMarketStatus() {
+      const dot = document.getElementById('marketDot');
+      const label = document.getElementById('marketLabel');
+      if (marketMode === 'OPEN') {
+        dot.className = 'w-2 h-2 rounded-full bg-[#00c805] live-dot';
+        label.className = 'text-emerald-400';
+        label.textContent = 'Mercado abierto';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 live-dot';
+        label.className = 'text-amber-300';
+        label.textContent = 'After-Hours';
+      }
+    }
+
+    function toggleMarketMode() {
+      marketMode = marketMode === 'OPEN' ? 'AFTER' : 'OPEN';
+      saveState();
+      renderAll();
+      showToast(marketMode === 'OPEN' ? 'Vista: Mercado Regular' : 'Vista: Horario Extendido (After-Hours)');
+    }
+
+    function toggleExpand(ticker) {
+      if (expandedAssets.has(ticker)) expandedAssets.delete(ticker);
+      else expandedAssets.add(ticker);
+      renderAll();
+    }
+
+    function renderAssetsView(grouped) {
+      const container = document.getElementById('assetsContainer');
+      const tickers = Object.keys(grouped);
+
+      if (tickers.length === 0) {
+        container.innerHTML = `
+          <div class="glass-card rounded-2xl p-8 text-center">
+            <p class="text-sm font-semibold text-zinc-300">No tienes lotes registrados</p>
+            <p class="text-xs text-zinc-500 mt-1">Toca "Nuevo Lote" para empezar a seguir tus inversiones.</p>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = tickers.map(ticker => {
+        const assetLots = grouped[ticker];
+        const pInfo = ensurePriceEntry(ticker, assetLots[0].buyPrice);
+        const totalQty = assetLots.reduce((s, l) => s + l.qty, 0);
+        const assetCost = assetLots.reduce((s, l) => s + l.buyPrice * l.qty, 0);
+        const assetVal = totalQty * pInfo.current;
+        const assetPnl = assetVal - assetCost;
+        const assetPct = assetCost > 0 ? (assetPnl / assetCost) * 100 : 0;
+        const isPos = assetPnl >= 0;
+        const sign = isPos ? '+' : '';
+        const sessionPct = marketMode === 'OPEN' ? pInfo.dayPct : pInfo.extPct;
+        const isExpanded = expandedAssets.has(ticker);
+
+        const lotsHtml = assetLots.map(l => {
+          const lCost = l.buyPrice * l.qty;
+          const lVal = l.qty * pInfo.current;
+          const lPnl = lVal - lCost;
+          const lPct = lCost > 0 ? (lPnl / lCost) * 100 : 0;
+          const lPos = lPnl >= 0;
+          const lSign = lPos ? '+' : '';
+          return `
+            <div class="flex items-center justify-between gap-2 py-2.5 px-3 rounded-xl bg-terminal-bg/70 border border-zinc-800/70">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-bold text-white tabular">${l.qty} acc.</span>
+                  <span class="text-[11px] text-zinc-500">${l.date}</span>
+                </div>
+                <div class="text-[11px] text-zinc-400 tabular mt-0.5">
+                  Entrada: <span class="text-zinc-200">${fmtMoney(l.buyPrice)}</span> • Valor: <span class="text-zinc-200">${fmtMoney(lVal)}</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-2.5 shrink-0">
+                <div class="text-right">
+                  <div class="text-xs font-bold tabular ${lPos ? 'text-[#00c805]' : 'text-[#ff5000]'}">${lSign}${fmtMoney(lPnl)}</div>
+                  <div class="text-[11px] font-semibold tabular ${lPos ? 'text-emerald-400/90' : 'text-orange-400/90'}">${lSign}${lPct.toFixed(2)}%</div>
+                </div>
+                <button onclick="event.stopPropagation(); deleteLot(${l.id})" title="Eliminar lote" class="p-1.5 rounded-lg text-zinc-600 hover:text-red-400 hover:bg-red-500/10 transition">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+                </button>
+              </div>
+            </div>`;
+        }).join('');
+
+        return `
+          <div class="glass-card rounded-2xl overflow-hidden transition hover:border-zinc-700/80">
+            <div onclick="toggleExpand('${ticker}')" class="p-4 flex items-center justify-between gap-3 cursor-pointer active:bg-terminal-hover/50">
+              <div class="flex items-center gap-3 min-w-0">
+                ${getAssetAvatar(ticker)}
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-sm font-extrabold text-white tracking-tight">${ticker}</span>
+                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400">${assetLots.length} ${assetLots.length === 1 ? 'lote' : 'lotes'}</span>
+                  </div>
+                  <p class="text-[11px] text-zinc-500 truncate">${getAssetName(ticker)} • ${totalQty} acc.</p>
+                </div>
+              </div>
+
+              <div class="hidden xs:flex sm:flex items-center">
+                ${renderSparklineSVG(pInfo.spark, isPos)}
+              </div>
+
+              <div class="text-right shrink-0">
+                <div class="text-sm font-bold text-white tabular">${fmtMoney(pInfo.current)}</div>
+                <div class="text-xs font-bold tabular ${isPos ? 'text-[#00c805]' : 'text-[#ff5000]'}">
+                  ${sign}${assetPct.toFixed(2)}%
+                </div>
+                <div class="text-[10px] font-medium tabular text-zinc-500">
+                  ${marketMode === 'OPEN' ? 'Hoy' : 'Ext'}: ${sessionPct >= 0 ? '+' : ''}${sessionPct.toFixed(2)}%
+                </div>
+              </div>
+            </div>
+
+            ${isExpanded ? `
+              <div class="px-4 pb-4 pt-1 border-t border-zinc-800/70 space-y-2">
+                <div class="flex items-center justify-between text-[11px] text-zinc-500 px-1 pt-1">
+                  <span>Desglose individual de compras</span>
+                  <span class="tabular font-semibold ${isPos ? 'text-emerald-400' : 'text-orange-400'}">Total: ${sign}${fmtMoney(assetPnl)}</span>
+                </div>
+                ${lotsHtml}
+              </div>
+            ` : ''}
+          </div>`;
+      }).join('');
+    }
+
+    function renderAllLotsView(grouped) {
+      const select = document.getElementById('lotFilterSelect');
+      const currentFilter = select.value || 'ALL';
+      const tickers = Object.keys(grouped);
+      select.innerHTML = `<option value="ALL">Todos (${lots.length})</option>` +
+        tickers.map(t => `<option value="${t}" ${currentFilter === t ? 'selected' : ''}>${t} (${grouped[t].length})</option>`).join('');
+
+      const container = document.getElementById('allLotsContainer');
+      const filtered = currentFilter === 'ALL' ? lots : lots.filter(l => l.ticker === currentFilter);
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="glass-card rounded-2xl p-8 text-center text-sm text-zinc-400">No hay lotes para mostrar.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(l => {
+        const pInfo = ensurePriceEntry(l.ticker, l.buyPrice);
+        const cost = l.buyPrice * l.qty;
+        const val = pInfo.current * l.qty;
+        const pnl = val - cost;
+        const pct = cost > 0 ? (pnl / cost) * 100 : 0;
+        const isPos = pnl >= 0;
+        const sign = isPos ? '+' : '';
+        return `
+          <div class="glass-card rounded-2xl p-3.5 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              ${getAssetAvatar(l.ticker)}
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-extrabold text-white">${l.ticker}</span>
+                  <span class="text-[11px] font-semibold text-zinc-400 tabular">${l.qty} acc.</span>
+                </div>
+                <div class="text-[11px] text-zinc-500 mt-0.5">${l.date} • Entrada <span class="text-zinc-300 tabular">${fmtMoney(l.buyPrice)}</span></div>
+                <div class="text-[11px] text-zinc-500">Valor actual: <span class="text-zinc-300 tabular">${fmtMoney(val)}</span></div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <div class="text-right">
+                <div class="text-sm font-extrabold tabular ${isPos ? 'text-[#00c805]' : 'text-[#ff5000]'}">${sign}${fmtMoney(pnl)}</div>
+                <div class="text-xs font-bold tabular ${isPos ? 'text-emerald-400' : 'text-orange-400'}">${sign}${pct.toFixed(2)}%</div>
+              </div>
+              <button onclick="deleteLot(${l.id})" class="p-2 rounded-xl text-zinc-600 hover:text-red-400 hover:bg-red-500/10 transition">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+              </button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderLivePricesView(grouped) {
+      const container = document.getElementById('livePricesContainer');
+      const tickers = [...new Set([...Object.keys(grouped), ...Object.keys(prices)])];
+      container.innerHTML = tickers.map(t => {
+        const pInfo = ensurePriceEntry(t, 100);
+        return `
+          <div class="glass-card rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                ${getAssetAvatar(t)}
+                <div>
+                  <div class="text-sm font-extrabold text-white">${t}</div>
+                  <div class="text-[11px] text-zinc-500">${getAssetName(t)}${pInfo.lastLive ? ` • ${pInfo.lastLive}` : ''}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs text-zinc-500">$</span>
+                <input type="number" step="0.01" value="${pInfo.current.toFixed(2)}"
+                  onchange="updateAssetPrice('${t}', this.value)"
+                  class="w-24 bg-terminal-bg border border-terminal-border focus:border-emerald-500 rounded-xl px-2.5 py-1.5 text-sm font-bold tabular text-white text-right outline-none" />
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-zinc-800/70">
+              <span class="text-[11px] text-zinc-400">Simular movimiento rápido:</span>
+              <div class="flex items-center gap-1.5">
+                <button onclick="nudgePrice('${t}', -0.02)" class="px-2.5 py-1 rounded-lg bg-orange-600/15 hover:bg-orange-600/25 text-[#ff5000] text-xs font-bold tabular transition">-2%</button>
+                <button onclick="nudgePrice('${t}', -0.005)" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-bold tabular transition">-0.5%</button>
+                <button onclick="nudgePrice('${t}', 0.005)" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-bold tabular transition">+0.5%</button>
+                <button onclick="nudgePrice('${t}', 0.02)" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-[#00c805] text-xs font-bold tabular transition">+2%</button>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    /* =====================================================================
+     * 5. ACCIONES INTERACTIVAS (AGREGAR, BORRAR, ACTUALIZAR PRECIOS, TABS)
+     * ===================================================================== */
+    function switchTab(tab) {
+      ['resumen', 'lotes', 'precios'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+        const navBtn = document.getElementById(`nav-${t}`);
+        if (t === tab) {
+          navBtn.classList.add('text-emerald-400');
+          navBtn.classList.remove('text-zinc-500');
+        } else {
+          navBtn.classList.remove('text-emerald-400');
+          navBtn.classList.add('text-zinc-500');
+        }
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openNewLotModal() {
+      document.getElementById('inputDate').value = new Date().toISOString().split('T')[0];
+      const modal = document.getElementById('newLotModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeNewLotModal() {
+      const modal = document.getElementById('newLotModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function quickTicker(ticker) {
+      document.getElementById('inputTicker').value = ticker;
+      const p = prices[ticker]?.current;
+      if (p) document.getElementById('inputBuyPrice').value = p.toFixed(2);
+    }
+
+    function handleAddLot(e) {
+      e.preventDefault();
+      const ticker = document.getElementById('inputTicker').value.trim().toUpperCase();
+      const buyPrice = parseFloat(document.getElementById('inputBuyPrice').value);
+      const qty = parseFloat(document.getElementById('inputQty').value);
+      const date = document.getElementById('inputDate').value;
+
+      if (!ticker || isNaN(buyPrice) || buyPrice <= 0 || isNaN(qty) || qty <= 0) {
+        showToast('Revisa los datos del lote', true);
+        return;
+      }
+
+      lots.unshift({ id: Date.now(), ticker, buyPrice, qty, date });
+      ensurePriceEntry(ticker, buyPrice);
+      expandedAssets.add(ticker);
+      saveState();
+      renderAll();
+      closeNewLotModal();
+      e.target.reset();
+      showToast(`Lote de ${ticker} agregado`);
+      syncAllYahooPrices(false);
+    }
+
+    function deleteLot(id) {
+      lots = lots.filter(l => l.id !== id);
+      saveState();
+      renderAll();
+      showToast('Lote eliminado');
+    }
+
+    function updateAssetPrice(ticker, newVal) {
+      const val = parseFloat(newVal);
+      if (isNaN(val) || val <= 0) return;
+      const p = ensurePriceEntry(ticker, val);
+      const diffPct = ((val - p.current) / p.current) * 100;
+      p.current = val;
+      if (marketMode === 'OPEN') p.dayPct = Number((p.dayPct + diffPct).toFixed(2));
+      else p.extPct = Number((p.extPct + diffPct).toFixed(2));
+      p.spark = [...p.spark.slice(-7), val];
+      saveState();
+      renderAll();
+      showToast(`${ticker} actualizado a ${fmtMoney(val)}`);
+    }
+
+    function nudgePrice(ticker, pctChange) {
+      const p = ensurePriceEntry(ticker, 100);
+      const next = Math.max(0.01, p.current * (1 + pctChange));
+      updateAssetPrice(ticker, next.toFixed(2));
+    }
+
+    function resetDemoData() {
+      lots = structuredClone(DEFAULT_LOTS);
+      prices = structuredClone(DEFAULT_PRICES);
+      expandedAssets = new Set(['NVDA', 'ANT']);
+      saveState();
+      renderAll();
+      showToast('Datos de demostración restaurados');
+    }
+
+    document.getElementById('newLotModal').addEventListener('click', (e) => {
+      if (e.target.id === 'newLotModal') closeNewLotModal();
+    });
+
+    // Inicializar aplicación y arrancar sincronización con Yahoo Finance
+    renderAll();
+    syncAllYahooPrices(false);
+    startAutoSync();
+  </script>
+</body>
+</html>
